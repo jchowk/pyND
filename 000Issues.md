@@ -16,8 +16,11 @@ called, and one function gave silently wrong numbers until PR #3.
 ### Fixed in PR #3 (commit `cdb05f0`)
 - **`ism.ccm_extinct`** ([ism.py](pyND/ism/ism.py))
   - **UV F_a coefficient off by 10×:** it was −0.4473; CCM89 uses −0.04473.
-    For R_V = 3.1, A(1300)/A_V was 1.83 when it should be 3.13, so FUV
-    extinction was about 40% too low for 1250–1700 Å.
+    This affected only 1250 Å ≲ λ ≤ 1695 Å (5.9 ≤ x < 8 µm⁻¹), and the error
+    grows toward shorter wavelengths. For R_V = 3.1, A(λ)/A_V was too low by
+    53% at 1250 Å, 41% at 1300 Å, 22% at 1400 Å, 9% at 1500 Å and 2% at
+    1600 Å. It was unaffected at λ ≥ 1695 Å and in the FUV branch below
+    1250 Å.
   - **Optical polynomial a(y) wrong:** it used 0.17699y² and dropped the
     −0.50447y² term.
   - **No IR branch for x < 0.9 µm⁻¹:** a scalar input crashed; an array
