@@ -27,83 +27,68 @@ def ccm_filters(av=1, rv=3.1, showtable=False):
     def _ret():  return extinct_table
     return _ret()
 
-def ccm_extinct(lam_in,av=1, rv=3.1):
-    """Calculate A_lambda for lambda in Angstroms.
-    (Default for Av=1, Rv=3.1.)"""
+def ccm_extinct(lam_in, av=1, rv=3.1):
+    """Calculate A_lambda for lambda in Angstroms using the Cardelli, Clayton
+    & Mathis (1989, ApJ, 345, 245) extinction curve.
+    (Default for Av=1, Rv=3.1.)
 
-    import astropy.units as u
+    The CCM parameterization is defined for 0.3 <= x <= 10 micron^-1
+    (1000 A <= lambda <= 3.33 micron). The FUV polynomial is extrapolated
+    here to x = 11 micron^-1 (909 A), as in earlier versions of this code.
+    Wavelengths outside 0.3 <= x <= 11 return NaN.
+
+    :param lam_in: Wavelength(s) in Angstroms (scalar or array-like).
+    :param av: A_V [default: 1]
+    :param rv: R_V = A_V / E(B-V) [default: 3.1]
+    :return: A_lambda (float for scalar input, numpy array otherwise).
+    """
+
     import numpy as np
-    import pdb
 
-    def a_opt(x):
-        y = (x-1.82)
-        ax = 1.+0.17699*y ** 2-0.02427*y ** 3+0.72085*y ** 4+0.01979*y ** 5-0.77530*y ** 6+0.32999*y ** 7
-        return ax
+    lam_in = np.asarray(lam_in, dtype=float)
+    scalar_input = (lam_in.ndim == 0)
+    lam_in = np.atleast_1d(lam_in)
 
-    def b_opt(x):
-        y = (x-1.82)
-        bx = 1.41338*y+2.28305*y ** 2+1.07233*y ** 3-5.38434*y ** 4-0.62251*y ** 5+5.30260*y ** 6-2.09002*y ** 7
-        return bx
+    # Inverse wavelength in micron^-1
+    x = 1.e4 / lam_in
 
-    def a_nuv(x):
-        if (x >=5.9):
-            fa = -0.4473*(x-5.9)**2.-0.009779*(x-5.9)**3.
-        else:
-            fa=0.
+    a = np.full_like(x, np.nan)
+    b = np.full_like(x, np.nan)
 
-        ax = 1.752-0.316*x-0.104 / ((x-4.67)**2.+0.341)+fa
-        return ax
-    def b_nuv(x):
-        if (x >=5.9):
-            fb = 0.2130*(x-5.9)**2.+0.1207*(x-5.9)**3
-        else:
-            fb = 0.
-        bx = -3.090+1.825*x+1.206 / ((x-4.62)**2.+0.263)+fb
-        return bx
+    # Infrared: 0.3 <= x < 1.1 (CCM eqns 2a, 2b)
+    ir = (x >= 0.3) & (x < 1.1)
+    a[ir] = 0.574 * x[ir] ** 1.61
+    b[ir] = -0.527 * x[ir] ** 1.61
 
-    def a_fuv(x):
-        ax = -1.073-0.628*(x-8.)+0.137*(x-8.)**2.-0.070*(x-8.)**3
-        return ax
-    def b_fuv(x):
-        bx = 13.67+4.257*(x-8.)-0.42*(x-8.)**2.+0.374*(x-8.)**3.
-        return bx
+    # Optical / NIR: 1.1 <= x <= 3.3 (CCM eqns 3a, 3b)
+    opt = (x >= 1.1) & (x <= 3.3)
+    y = x[opt] - 1.82
+    a[opt] = (1. + 0.17699 * y - 0.50447 * y ** 2 - 0.02427 * y ** 3
+              + 0.72085 * y ** 4 + 0.01979 * y ** 5 - 0.77530 * y ** 6
+              + 0.32999 * y ** 7)
+    b[opt] = (1.41338 * y + 2.28305 * y ** 2 + 1.07233 * y ** 3
+              - 5.38434 * y ** 4 - 0.62251 * y ** 5 + 5.30260 * y ** 6
+              - 2.09002 * y ** 7)
 
-    def extinct_calc(x,ax,bx,Rv=3.1):
-        out = ax + bx / Rv
-        return out
+    # Ultraviolet: 3.3 < x <= 8 (CCM eqns 4a, 4b); the F_a, F_b curvature
+    # terms apply only for x >= 5.9.
+    uv = (x > 3.3) & (x <= 8.0)
+    xu = x[uv]
+    fa = np.where(xu >= 5.9, -0.04473 * (xu - 5.9) ** 2 - 0.009779 * (xu - 5.9) ** 3, 0.)
+    fb = np.where(xu >= 5.9, 0.2130 * (xu - 5.9) ** 2 + 0.1207 * (xu - 5.9) ** 3, 0.)
+    a[uv] = 1.752 - 0.316 * xu - 0.104 / ((xu - 4.67) ** 2 + 0.341) + fa
+    b[uv] = -3.090 + 1.825 * xu + 1.206 / ((xu - 4.62) ** 2 + 0.263) + fb
 
-    # Make sure our input is a proper array:
-    lam_in = np.array(lam_in)
+    # Far-ultraviolet: 8 < x <= 11 (CCM eqns 5a, 5b)
+    fuv = (x > 8.0) & (x <= 11.0)
+    xf = x[fuv] - 8.
+    a[fuv] = -1.073 - 0.628 * xf + 0.137 * xf ** 2 - 0.070 * xf ** 3
+    b[fuv] = 13.670 + 4.257 * xf - 0.420 * xf ** 2 + 0.374 * xf ** 3
 
-    # Convert input to microns
-    lam_micron = lam_in / 1.e4
-    x = (1./lam_micron)
+    extinct_out = av * (a + b / rv)
 
-    extinct_out = np.zeros_like(lam_micron)
-    if np.size(x) != 1:
-        for j in np.arange(np.size(x)):
-            if  ((x[j] <= 3.3) & (x[j] >= 0.9)):
-                aaa=a_opt(x[j])
-                bbb=b_opt(x[j])
-            elif ((x[j] > 3.3) & (x[j] <=8.0)):
-                aaa = a_nuv(x[j])
-                bbb = b_nuv(x[j])
-            elif ((x[j] > 8.0) & (x[j] <= 11.0)):
-                aaa = a_fuv(x[j])
-                bbb = b_fuv(x[j])
-            extinct_out[j] = av*extinct_calc(x[j],aaa,bbb,rv)
-    else:
-        if ((x <= 3.3) & (x >= 0.9)):
-            aaa = a_opt(x)
-            bbb = b_opt(x)
-        elif ((x > 3.3) & (x <= 8.0)):
-            aaa = a_nuv(x)
-            bbb = b_nuv(x)
-        elif ((x > 8.0) & (x <= 11.0)):
-            aaa = a_fuv(x)
-            bbb = b_fuv(x)
-        extinct_out = av * extinct_calc(x, aaa, bbb, rv)
-
+    if scalar_input:
+        return float(extinct_out[0])
     return extinct_out
 
 
