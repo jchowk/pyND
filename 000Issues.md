@@ -50,6 +50,8 @@ PR #3.
   - The mask was ignored. Single masked/NaN/inf pixels are now interpolated,
     with a warning; two or more in a row within the range return NaN, with a
     warning.
+  - The pixel at the upper velocity limit was left out; both limits are now
+    inclusive.
 - **`absorption.logmean`:** the error on the "straight mean" was too large by a
   factor of N.
 - **`gal.smhm_behroozi`, `smhm_shan`, `smhm_rodriguez` (and `smhm`):** integer
@@ -57,8 +59,6 @@ PR #3.
   (e.g., z = 0.5 → 0).
 
 ### Still open
-- **`GBTspec.columndensity`:** the upper-limit pixel is left out, i.e. pixels
-  with v_min ≤ v < v_max are summed.
 - **`gal.smhm` / `gal.smhm_rodriguez`:** the docstrings say they return
   log M200c, but Rodriguez-Puebla+ (2017) gives M_vir.
 - **`gal.virial_radius` comment:** "Bryan & Norman (2008)" should be 1998.

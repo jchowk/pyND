@@ -395,6 +395,8 @@ class GBTspec(object):
         ----------
         vel_range : list, optional
           Velocity limits [km/s], [min, max]. Default = [-100, 100]
+          Every pixel centered within the limits, inclusive of both, is
+          counted in full.
         """
         import warnings
 
@@ -410,8 +412,8 @@ class GBTspec(object):
 
         # Find nearest pixels.
         # For now the integration is done only over the nearest central velocities.
-        vl_limits = np.searchsorted(velocity,vel_range)
-        in_range = slice(vl_limits[0],vl_limits[1])
+        in_range = slice(np.searchsorted(velocity,vel_range[0],side='left'),
+                         np.searchsorted(velocity,vel_range[1],side='right'))
 
         # Deal with bad pixels
         Tb, gaps = _interpolate_gaps(velocity, Tb, bad)

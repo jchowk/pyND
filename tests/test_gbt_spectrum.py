@@ -27,8 +27,8 @@ def test_columndensity_either_velocity_order(order):
 
 
 @pytest.mark.parametrize('order', [1, -1])
-def test_columndensity_partial_range_independent_of_order(order):
-    use = (V >= -30) & (V < 10)
+def test_columndensity_includes_both_limits(order):
+    use = (V >= -30) & (V <= 10)
     N = GBTspec(V[::order], TB[::order]).columndensity(vel_range=[-30, 10])
     assert N == pytest.approx(1.823e18 * TB[use].sum())
 
