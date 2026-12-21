@@ -151,6 +151,70 @@ def congrid(a, newdims, method='linear', centre=True, minusone=False):
 
 
 
+def _pixel_edges(xxx):
+    """Upper edges and widths of pixels centered at xxx (monotonic; widths are
+    negative if xxx is descending)."""
+    import numpy as np
+
+    npix = len(xxx)
+    vlh = (xxx + np.roll(xxx, -1)) / 2.
+    vlh[npix - 1] = xxx[npix - 1] + \
+                    (xxx[npix - 1] - xxx[npix - 2]) / 2.
+    dvl = vlh - np.roll(vlh, 1)
+    dvl[0] = 2 * (vlh[0] - xxx[0])
+
+    return vlh, dvl
+
+
+def _interpolate_gaps(xxx, flux, bad, max_gap=1):
+    """Linearly interpolate over runs of at most max_gap consecutive bad pixels.
+
+    Longer runs, and runs touching either end of the spectrum, are left alone.
+
+    :param xxx: Pixel centers (monotonic)
+    :param flux: Flux values
+    :param bad: Boolean array, True for bad pixels
+    :param max_gap(=1): Longest run of bad pixels to interpolate over
+    :return: flux with short gaps filled (a copy), boolean array of pixels still bad
+    """
+    import numpy as np
+
+    flux = np.array(flux, dtype=float)
+    still_bad = np.array(bad, dtype=bool)
+
+    # First pixel of each bad run, and first good pixel after it.
+    steps = np.diff(np.concatenate([[0], still_bad.astype(int), [0]]))
+    starts = np.where(steps == 1)[0]
+    stops = np.where(steps == -1)[0]
+
+    for i0, i1 in zip(starts, stops):
+        if (i1 - i0 > max_gap) or (i0 == 0) or (i1 == len(flux)):
+            continue
+        frac = (xxx[i0:i1] - xxx[i0 - 1]) / (xxx[i1] - xxx[i0 - 1])
+        flux[i0:i1] = flux[i0 - 1] + frac * (flux[i1] - flux[i0 - 1])
+        still_bad[i0:i1] = False
+
+    return flux, still_bad
+
+
+def _overlaps_flagged(new_edges, xxx, flagged):
+    """Which new pixels (bounded by new_edges) overlap any flagged pixel of xxx?"""
+    import numpy as np
+
+    vlh, dvl = _pixel_edges(xxx)
+    edges = np.concatenate([[vlh[0] - dvl[0]], vlh])
+    # Cumulative width of the flagged pixels
+    cumflag = np.concatenate([[0.], np.cumsum(np.where(flagged, dvl, 0.))])
+    if edges[0] > edges[-1]:
+        edges, cumflag = edges[::-1], cumflag[::-1]
+
+    overlap = np.abs(np.diff(np.interp(new_edges, edges, cumflag)))
+    # Ignore overlaps consistent with round-off in the pixel edges
+    tolerance = 1.e-3 * min(np.abs(dvl).min(), np.abs(np.diff(new_edges)).min())
+
+    return overlap > tolerance
+
+
 def resample(new_xxx, xxx, flux, err=None,
             do_sig=False,grow_bad_sig=True,
             fill_value=None,
@@ -169,6 +233,12 @@ def resample(new_xxx, xxx, flux, err=None,
     correlated in a manner that is not described by the error
     array.
 
+    Single NAN/INF pixels in the flux are linearly interpolated over. New
+    pixels that overlap a longer run of NAN/INF pixels are set to fill_value
+    (NAN by default). With do_sig=True, the error is set to 0 (i.e., flagged as
+    bad) in every new pixel that overlaps a NAN/INF pixel, including those that
+    were interpolated.
+
     Parameters
     ----------
     new_xxx : array
@@ -179,7 +249,7 @@ def resample(new_xxx, xxx, flux, err=None,
 
 
     fill_value : float, optional
-      Fill value at the edges
+      Fill value at the edges and in gaps of more than one bad pixel
       Default = None [filling with NAN]
 
     grow_bad_sig : bool, optional
@@ -190,50 +260,39 @@ def resample(new_xxx, xxx, flux, err=None,
     import numpy as np
     import warnings
 
+    new_xxx = np.asarray(new_xxx, dtype=float)
+    xxx = np.asarray(xxx, dtype=float)
+    flux = np.asarray(flux, dtype=float)
+
     # Deal with nan
-    badf = np.any([np.isnan(flux), np.isinf(flux)], axis=0)
+    badf = ~np.isfinite(flux)
     if np.sum(badf) > 0:
-        warnings.warn("Ignoring pixels with NAN or INF in flux")
-    # Select the good data
-    gdf = ~badf
-    flux = flux[gdf]
+        warnings.warn("NAN or INF in flux: interpolating over single pixels; "
+                      "longer gaps are set to fill_value")
+    flux, gaps = _interpolate_gaps(xxx, flux, badf)
+    flux[gaps] = 0.
 
     # Check for bad pixels (not prepared for these)
     if err is not None:
-        sig = err.copy()
-        bad_sig = sig[gdf] <= 0.
-        if np.sum(bad_sig) > 0:
+        sig = np.array(err, dtype=float)
+        bad_sig = sig <= 0.
+        if np.sum(bad_sig[~badf]) > 0:
             if not grow_bad_sig:
                 raise IOError("Data contains rejected pixels (sig=0). Use grow_bad_sig to proceed and grow them.")
-        bads = np.any([np.isnan(sig[gdf]), np.isinf(sig[gdf]**2)], axis=0)  # Latter is for way too large values
-        bad_sig[bads] = True
+        bad_sig |= ~np.isfinite(sig**2)  # Includes way too large values
+        bad_sig |= badf
 
-    # Endpoints of original pixels
-    npix = len(xxx)
-
-    # Average velocity positions
-    vlh = (xxx + np.roll(xxx, -1)) / 2.
-    vlh[npix - 1] = xxx[npix - 1] + \
-                    (xxx[npix - 1] - xxx[npix - 2]) / 2.
-    # Delta xxx
-    dvl = vlh - np.roll(vlh, 1)
-    dvl[0] = 2 * (vlh[0] - xxx[0])
+    # Upper edges, widths of original pixels
+    vlh, dvl = _pixel_edges(xxx)
     med_dvl = np.median(dvl)
-
-    # Select "good" data points – those not NAN or INF
-    vlh = vlh[gdf]
-    dvl = dvl[gdf]
 
     # We "bin" the variance rather than error
     if do_sig:
         if err is None:
             raise IOError("err must be set to rebin uncertainties")
-        var = sig[gdf]**2
-        var[bad_sig] = 0.
+        var = np.where(bad_sig, 0., sig)**2
     else:
         var = np.ones_like(flux)
-
-
 
     # To conserve flux, use the cumulative sum as a function of xxx as
     # the basis for the interpolation.
@@ -247,15 +306,9 @@ def resample(new_xxx, xxx, flux, err=None,
     fcum = interp1d(vlh, cumsum, fill_value=0., bounds_error=False)
     fvar = interp1d(vlh, cumvar, fill_value=0., bounds_error=False)
 
-    # Create a reference interpolation to fill/flag pixels outside the range
-    # of the original data.
-    fcum_ref = interp1d(vlh, cumsum, fill_value=fill_value, bounds_error=False)
-
     # Endpoints of new pixels
     nnew = len(new_xxx)
-    nvlh = (new_xxx + np.roll(new_xxx, -1)) / 2.
-    nvlh[nnew - 1] = new_xxx[nnew - 1] + \
-                     (new_xxx[nnew - 1] - new_xxx[nnew - 2]) / 2.
+    nvlh, _ = _pixel_edges(new_xxx)
     # Pad starting point
     bvl = np.zeros(nnew + 1)
     bvl[0] = new_xxx[0] - (new_xxx[1] - new_xxx[0]) / 2.
@@ -277,15 +330,14 @@ def resample(new_xxx, xxx, flux, err=None,
     new_var = new_var / (med_newdvl/med_dvl) / new_dvl[1:]
 
 
-    # Deal with the regions beyond the original data
-    if fill_value == None:
-        bd_vel = np.isnan(fcum_ref(bvl)[:-1])
-        new_fx[bd_vel] = np.nan
-        new_var[bd_vel] = np.nan
-    else:
-        bd_vel = (fcum_ref(bvl) == fill_value)[:-1]
-        new_fx[bd_vel] = fill_value
-        new_var[bd_vel] = fill_value
+    # Deal with the regions beyond the original data (either edge of the new
+    # pixel is outside) and those overlapping gaps in the original data.
+    outside = (bvl < vlh.min()) | (bvl > vlh.max())
+    bd_vel = outside[:-1] | outside[1:] | _overlaps_flagged(bvl, xxx, gaps)
+    if fill_value is None:
+        fill_value = np.nan
+    new_fx[bd_vel] = fill_value
+    new_var[bd_vel] = fill_value
 
     # Return new spectrum
     if do_sig:
@@ -294,32 +346,9 @@ def resample(new_xxx, xxx, flux, err=None,
         gd = new_var > 0.
         new_sig[gd] = np.sqrt(new_var[gd])
 
-        # Deal with bad pixels (grow_bad_sig should be True)
-        bad = np.where(var <= 0.)[0]
-        
-        # Find nearby wavelengths in rebinned wavelength
-        nearidxs = np.searchsorted(new_xxx, xxx[bad])
-        
-        # Pad arrays to enable vector operations
-        pvl = np.concatenate([xxx,[xxx[-1]+dvl[-1]]])
-        pndvl = np.concatenate([new_dvl,[new_dvl[-1]]])
-        pnvl = np.concatenate([new_xxx,[new_xxx[-1]+new_dvl[-1]]])
-
-        # Find distances between original bad wavelengths and nearby new ones
-        ldiff = np.abs(new_xxx[nearidxs-1]-pvl[bad]) - \
-                (pndvl[1:][nearidxs]+dvl[bad])/2
-        rdiff = np.abs(pvl[bad]-pnvl[nearidxs]) - \
-                (pndvl[1:][nearidxs] + dvl[bad]) / 2
-                
-        # Set errors to 0; we have to mind the padding above
-        new_sig[nearidxs[(ldiff<0)&(nearidxs<len(new_xxx))]] = 0
-        new_sig[nearidxs[(rdiff<0)&(nearidxs<len(new_xxx))]] = 0
-      
-        ### Old (very slow) way looping through bad pix
-        #for ibad in bad:
-        #    bad_new = np.where(np.abs(new_xxx-xxx[ibad]) <
-        #                       (new_dvl[1:]+dvl[ibad])/2)[0]
-        #    new_sig[bad_new] = 0.
+        # Deal with bad pixels (grow_bad_sig should be True): flag every new
+        # pixel overlapping a bad original pixel.
+        new_sig[_overlaps_flagged(bvl, xxx, bad_sig)] = 0.
 
         # Zero out edge pixels -- not to be trusted
         igd = np.where(gd)[0]

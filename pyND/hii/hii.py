@@ -528,7 +528,7 @@ def fit_lines(spec_file, z_init=0., do_plot=True, file_out = None,
 
 ##
 def integrate_line_flux(wave, flux, err, center, delta, line3727=False):
-    from scipy.integrate import simps
+    from scipy.integrate import simpson
 
     if line3727:
         integrate_me = ((wave >= center - delta) &
@@ -539,10 +539,10 @@ def integrate_line_flux(wave, flux, err, center, delta, line3727=False):
     pix_size = np.abs(np.median(np.roll(wave[integrate_me],-1)-wave[integrate_me]))
 
     # Integrate the flux
-    int_flux = simps(flux[integrate_me])*pix_size
+    int_flux = simpson(flux[integrate_me])*pix_size
 
     # Integrate the variance. Center must be subtracted to get the squared delta lam values right.
-    int_err =  simps(err[integrate_me]**2)*pix_size**2
+    int_err =  simpson(err[integrate_me]**2)*pix_size**2
     # Include 2% flux variance
     int_err += (0.02*int_flux)**2
     # Return the err (=sqrt(variance))

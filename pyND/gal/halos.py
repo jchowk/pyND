@@ -36,10 +36,12 @@ def smhm_tinker(logMstar,redshift,h=0.7):
                               domain=[10.3, 12.19191])
 
     #########################
+    logMstar = np.asarray(logMstar, dtype=float)
+
     # If only one redshift, duplicate it.
     num_gals = np.size(logMstar)
     if (num_gals != 1) & (np.size(redshift) == 1):
-        zzz = np.full_like(logMstar,redshift)
+        zzz = np.full_like(logMstar,redshift,dtype=float)
     else:
         zzz = redshift
 
@@ -50,7 +52,7 @@ def smhm_tinker(logMstar,redshift,h=0.7):
     # For stellar masses outside of the fit domain, replace masses with NaN
     bad = ((logMstar <= np.min(tinker_smhm_fit.domain)) |
             (logMstar >= np.max(tinker_smhm_fit.domain)))
-    logMhalo[bad] = np.nan
+    logMhalo = np.where(bad, np.nan, logMhalo)
 
     # Return a numpy array:
     logMhalo = np.array(logMhalo)
@@ -163,7 +165,7 @@ def smhm_behroozi(logMstar, redshift):
 
     # If we've go multiple galaxies but only one redshift, clone the redshift.
     if (num_gals != 1) & (np.size(redshift) == 1):
-        zzz = np.full_like(logMstar,redshift)
+        zzz = np.full_like(logMstar,redshift,dtype=float)
         logM = np.array(logMstar)
     # If we've got multiple galaxies and redshifts
     else:
@@ -193,7 +195,8 @@ def smhm_shan(logMstar, redshift):
       redshift = redshift of galaxies (can be list/array)
 
     --- Returns ---
-      logM200c = M200 mass compared with critical density (numpy array)
+      logM200c = M200 mass compared with critical density (numpy array);
+                 NaN for z > 1.
 
     """
 
@@ -230,6 +233,10 @@ def smhm_shan(logMstar, redshift):
             gamma = 1.72
             print('Redshift z={0} is outside of the Shan+ (2017) range; '
                   'assuming value for 0.4 < z < 0.6'.format(redshift))
+        else:
+            print('Redshift z={0} is too far outside of the Shan+ (2017) range; '
+                  'returning NaN'.format(redshift))
+            return np.nan
 
         # Calculate the M200
         logMstarM0 = logMstar - logM0
@@ -244,7 +251,7 @@ def smhm_shan(logMstar, redshift):
 
     # If we've go multiple galaxies but only one redshift, clone the redshift.
     if (num_gals != 1) & (np.size(redshift) == 1):
-        zzz = np.full_like(logMstar,redshift)
+        zzz = np.full_like(logMstar,redshift,dtype=float)
         logM = np.array(logMstar)
     # If we've got multiple galaxies and redshifts
     else:
@@ -303,7 +310,7 @@ def smhm_rodriguez(logMstar, redshift):
 
         # If we've go multiple galaxies but only one redshift, clone the redshift.
         if (num_gals != 1) & (np.size(redshift) == 1):
-            zzz = np.full_like(logMstar,redshift)
+            zzz = np.full_like(logMstar,redshift,dtype=float)
             logM = np.array(logMstar)
         # If we've got multiple galaxies and redshifts
         else:

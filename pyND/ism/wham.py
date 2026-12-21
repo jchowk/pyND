@@ -14,11 +14,11 @@ def get_spectrum(longitude, latitude,silent=False):
     from astropy.io import fits
     import astropy.units as u
 
-    import ism as ism
+    import os
 
 
     # Set up the location of the data:
-    wham_dir = ism.__path__[0]+'/data/'
+    wham_dir = os.path.join(os.path.dirname(__file__), 'data/')
     FITSfile = 'wham-ss-DR1-v161116-170316.fits.gz'
     # Load WHAM
     wham_structure = fits.open(wham_dir+FITSfile)
@@ -39,7 +39,7 @@ def get_spectrum(longitude, latitude,silent=False):
     coords_out = wham_coords[idx]
     totintens_out = wham_survey['INTEN'][idx]
 
-    if silent != None:
+    if not silent:
         print("Pointing centered at (l,b) = ({0:0.1f}, {1:0.1f}) -- {2:0.1f} from target".format(
             coords_out.l.value,coords_out.b.value,d2d[0]))
         print("Total intensity = {0:0.1f} mR".format(totintens_out*1.e3))
@@ -61,10 +61,10 @@ def get_intensity(longitude, latitude, silent=False):
 
     import numpy as np
     from astropy.io import fits
-    import ism as ism
+    import os
 
     # Set up the location of the data:
-    wham_dir = ism.__path__[0] + '/data/'
+    wham_dir = os.path.join(os.path.dirname(__file__), 'data/')
     FITSfile = 'wham-ss-DR1-v161116-170316-int-grid.fits.gz'
     # Load WHAM
     wham_structure = fits.open(wham_dir + FITSfile)
@@ -73,12 +73,19 @@ def get_intensity(longitude, latitude, silent=False):
 
     # Calculate the pixel coordinates for our position.
     #   NOTE: the CD1_2, CD2_1 values are known to be zero!
-    xpos = int((longitude-header['CRVAL1'])/header['CD1_1']+header['CRPIX1'])
-    ypos = int((latitude-header['CRVAL2'])/header['CD2_2']+header['CRPIX2'])
+    #   Wrap longitude to +/-180 about the map center; FITS pixels are 1-based.
+    dlon = (longitude - header['CRVAL1'] + 180.) % 360. - 180.
+    xpos = int(np.rint(dlon/header['CD1_1']+header['CRPIX1'])) - 1
+    ypos = int(np.rint((latitude-header['CRVAL2'])/header['CD2_2']+header['CRPIX2'])) - 1
 
-    intensity_out = wham_intensity[xpos,ypos]
+    # The map covers the full circle in longitude; keep the poles on the grid.
+    ny, nx = wham_intensity.shape
+    xpos = xpos % nx
+    ypos = min(max(ypos, 0), ny - 1)
 
-    if silent != None:
+    intensity_out = wham_intensity[ypos,xpos]
+
+    if not silent:
         print("Total intensity = {0:0.1f} mR".format(intensity_out * 1.e3))
 
     def _ret():

@@ -9,6 +9,9 @@ import astropy.constants as c
 import astropy.units as u
 import os
 
+from ..spec.spec import resample as _resample_spectrum
+from ..spec.spec import _pixel_edges, _interpolate_gaps, _overlaps_flagged
+
 # TODO: Work masks into resample method.
 
 # TODO: Change OPTICAL to RADIO LSR
@@ -99,9 +102,14 @@ class GBTspec(object):
         slf.meta['object'] = object_name
 
         simbad_result = Simbad.query_object(slf.meta['object'])
-        if isinstance(simbad_result,Table):
-            coords = SkyCoord(simbad_result['RA'],simbad_result['DEC'],
-                  unit=(u.hourangle, u.deg))
+        if isinstance(simbad_result,Table) and len(simbad_result) > 0:
+            if 'ra' in simbad_result.colnames:
+                # astroquery >= 0.4.8: decimal degrees
+                coords = SkyCoord(np.array(simbad_result['ra'], dtype=float),
+                      np.array(simbad_result['dec'], dtype=float), unit=u.deg)
+            else:
+                coords = SkyCoord(simbad_result['RA'],simbad_result['DEC'],
+                      unit=(u.hourangle, u.deg))
             slf.meta['RA'] = coords.ra.deg[0]
             slf.meta['DEC'] = coords.dec.deg[0]
 
@@ -377,25 +385,46 @@ class GBTspec(object):
 
 
     def columndensity(self,vel_range=[-100,100.]):
+        """Optically-thin HI column density [cm^-2] integrated over vel_range.
+
+        Single bad pixels (masked, NAN, or INF) are linearly interpolated over.
+        If there are two or more consecutive bad pixels within vel_range, a
+        warning is issued and NAN is returned.
+
+        Parameters
+        ----------
+        vel_range : list, optional
+          Velocity limits [km/s], [min, max]. Default = [-100, 100]
+        """
+        import warnings
+
         scalefactor = 1.823e18
 
-        npix = len(self.velocity)
-        vlh = (self.velocity + np.roll(self.velocity, -1)) / 2.
-        vlh[npix - 1] = self.velocity[npix - 1] + \
-                        (self.velocity[npix - 1] - self.velocity[npix - 2]) / 2.
-        dvl = vlh - np.roll(vlh, 1)
-        dvl[0] = 2 * (vlh[0] - self.velocity[0])
-        med_dvl = np.median(dvl)
+        # Work in order of increasing velocity.
+        srt = np.argsort(self.velocity)
+        velocity = np.asarray(self.velocity, dtype=float)[srt]
+        Tb = np.asarray(self.Tb, dtype=float)[srt]
+        bad = np.asarray(self.mask, dtype=bool)[srt] | ~np.isfinite(Tb)
+
+        vlh, dvl = _pixel_edges(velocity)
 
         # Find nearest pixels.
         # For now the integration is done only over the nearest central velocities.
-        vl_limits = np.searchsorted(self.velocity,vel_range)
+        vl_limits = np.searchsorted(velocity,vel_range)
+        in_range = slice(vl_limits[0],vl_limits[1])
+
+        # Deal with bad pixels
+        Tb, gaps = _interpolate_gaps(velocity, Tb, bad)
+        if gaps[in_range].any():
+            warnings.warn("Two or more consecutive bad pixels (or a bad pixel at the end "
+                          "of the spectrum) in the velocity range; returning NAN.")
+            return np.nan
+        if bad[in_range].any():
+            warnings.warn("Interpolated over {0} isolated bad pixel(s) in the "
+                          "velocity range.".format(bad[in_range].sum()))
 
         # Cumulative Sum
-        sum = np.sum(self.Tb[vl_limits[0]:vl_limits[1]] * \
-                                dvl[vl_limits[0]:vl_limits[1]])
-
-        HIcolumn = scalefactor * sum
+        HIcolumn = scalefactor * np.sum(Tb[in_range] * dvl[in_range])
 
         return HIcolumn
 
@@ -414,124 +443,36 @@ class GBTspec(object):
         correlated in a manner that is not described by the error
         array.
 
+        Single NAN/INF pixels are linearly interpolated over; new pixels that
+        overlap longer gaps are set to fill_value and masked. New pixels that
+        overlap a masked pixel are masked.
+
         Parameters
         ----------
         new_velocity : array
           New velocity array
         fill_value : float, optional
-          Fill value at the edges
+          Fill value at the edges and in gaps of more than one bad pixel
           Default = None [filling with NAN]
         """
-        from scipy.interpolate import interp1d
-        import warnings
+        new_velocity = np.asarray(new_velocity, dtype=float)
+        velocity = np.asarray(self.velocity, dtype=float)
 
-        flux = self.Tb
-        velocity = self.velocity
-        mask = self.mask
+        new_Tb = _resample_spectrum(new_velocity, velocity, self.Tb,
+                                    fill_value=fill_value)
 
-        # Deal with nan
-        badf = np.any([np.isnan(flux), np.isinf(flux)], axis=0)
-        if np.sum(badf) > 0:
-            warnings.warn("Ignoring pixels with NAN or INF in flux")
-        # Select the good data
-        gdf = ~badf
-        flux = flux[gdf]
-
-        # Endpoints of original pixels
-        npix = len(velocity)
-
-        # Average velocity positions
-        vlh = (velocity + np.roll(velocity, -1)) / 2.
-        vlh[npix - 1] = velocity[npix - 1] + \
-                        (velocity[npix - 1] - velocity[npix - 2]) / 2.
-        # Delta velocity
-        dvl = vlh - np.roll(vlh, 1)
-        dvl[0] = 2 * (vlh[0] - velocity[0])
-
-        # Select "good" data points – those not NAN or INF
-        vlh = vlh[gdf]
-        dvl = dvl[gdf]
-
-        # To conserve flux, use the cumulative sum as a function of velocity as
-        # the basis for the interpolation.
-
-        # Cumulative sum of the brightness temperatures
-        cumsum = np.cumsum(flux * dvl)
-
-        # Interpolate the cumulative sum FILL_VALUE should probably be 0.
-        fcum = interp1d(vlh, cumsum, fill_value=0., bounds_error=False)
-
-        # Create a reference interpolation to fill/flag pixels outside the range
-        # of the original data.
-        fcum_ref = interp1d(vlh, cumsum, fill_value=fill_value, bounds_error=False)
-
-        # Endpoints of new pixels
-        nnew = len(new_velocity)
-        nvlh = (new_velocity + np.roll(new_velocity, -1)) / 2.
-        nvlh[nnew - 1] = new_velocity[nnew - 1] + \
-                         (new_velocity[nnew - 1] - new_velocity[nnew - 2]) / 2.
-        # Pad starting point
-        bvl = np.zeros(nnew + 1)
-        bvl[0] = new_velocity[0] - (new_velocity[1] - new_velocity[0]) / 2.
-        bvl[1:] = nvlh
-
-        # Evaluate
-        newcum = fcum(bvl)
-
-        # Rebinned flux
-        new_fx = (np.roll(newcum, -1) - newcum)[:-1]
-
-        # Normalize (preserve counts and flambda)
-        new_dvl = bvl - np.roll(bvl, 1)
-        new_fx = new_fx / new_dvl[1:]
-
-        # Deal with the regions beyond the original data
-        if fill_value == None:
-            bd_vel = np.isnan(fcum_ref(bvl)[:-1])
-            new_fx[bd_vel] = np.nan
-        else:
-            bd_vel = (fcum_ref(bvl) == fill_value)[:-1]
-            new_fx[bd_vel] = fill_value
+        # Mask new pixels without data, and those overlapping either masked
+        # pixels or gaps in the original spectrum.
+        _, gaps = _interpolate_gaps(velocity, self.Tb, ~np.isfinite(self.Tb))
+        vlh, dvl = _pixel_edges(new_velocity)
+        edges = np.concatenate([[vlh[0] - dvl[0]], vlh])
+        new_mask = np.isnan(new_Tb) | \
+            _overlaps_flagged(edges, velocity, self.mask | gaps)
 
         # Return new spectrum
-        self.velocity = new_velocity
-        self.Tb = new_fx
-
-        ###### Masking
-        # Reset the mask
-        new_mask = np.isnan(self.Tb)
-
-        # Find nearby velocities in rebinned spectrum
-        nearidxs = np.searchsorted(new_velocity, velocity[mask])
-        # Account for edge effects
-        nearidxs[nearidxs == len(new_velocity)] = len(new_velocity)-1
-
-        # # Pad arrays to enable vector operations
-        # pvl = np.concatenate([velocity,[velocity[-1]+dvl[-1]]])
-        # pndvl = np.concatenate([new_dvl,[new_dvl[-1]]])
-        # pnvl = np.concatenate([new_velocity,[new_velocity[-1]+new_dvl[-1]]])
-        #
-        # # Find distances between original bad velocities and nearby new ones
-        # ldiff = np.abs(new_velocity[nearidxs-1]-pvl[mask]) - \
-        #         (pndvl[1:][nearidxs]+dvl[mask])/2
-        # rdiff = np.abs(pvl[mask]-pnvl[nearidxs]) - \
-        #         (pndvl[1:][nearidxs] + dvl[mask]) / 2
-
-
-        # [no padding]
-        # Find distances between original bad velocities and nearby new ones
-        ldiff = np.abs(new_velocity[nearidxs-1]-velocity[mask]) - \
-                (new_dvl[1:][nearidxs]+dvl[mask])/2
-        rdiff = np.abs(velocity[mask]-new_velocity[nearidxs]) - \
-                (new_dvl[1:][nearidxs] + dvl[mask]) / 2
-
-        # Set flags; we have to mind the padding above
-        new_mask[nearidxs[(ldiff<0)&(nearidxs<len(new_velocity))]] = True
-        new_mask[nearidxs[(rdiff<0)&(nearidxs<len(new_velocity))]] = True
-
-        # Set the mask:
+        self.velocity = new_velocity.copy()
+        self.Tb = new_Tb
         self.mask = new_mask
-
 
 
     def copy(self):
