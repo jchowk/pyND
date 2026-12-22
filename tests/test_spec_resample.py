@@ -79,3 +79,15 @@ def test_inputs_not_modified():
     resample(NEW, X, flux, err=err, do_sig=True)
     np.testing.assert_array_equal(flux, flux0)
     np.testing.assert_array_equal(err, err0)
+
+
+@pytest.mark.parametrize('fill_value', [None, 5.])
+@pytest.mark.parametrize('new', [np.arange(48., 53.), np.arange(200., 210.)])
+def test_grid_without_any_data_is_filled(new, fill_value):
+    """New grid entirely within a gap, or entirely beyond the data."""
+    flux = np.ones_like(X)
+    flux[48:53] = np.nan
+    out, sig = resample(new, X, flux, err=np.full_like(X, 0.1), do_sig=True,
+                        fill_value=fill_value)
+    np.testing.assert_array_equal(out, np.nan if fill_value is None else fill_value)
+    np.testing.assert_array_equal(sig, 0.)

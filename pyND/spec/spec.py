@@ -237,7 +237,7 @@ def resample(new_xxx, xxx, flux, err=None,
     pixels that overlap a longer run of NAN/INF pixels are set to fill_value
     (NAN by default). With do_sig=True, the error is set to 0 (i.e., flagged as
     bad) in every new pixel that overlaps a NAN/INF pixel, including those that
-    were interpolated.
+    were interpolated, and in every pixel set to fill_value.
 
     Parameters
     ----------
@@ -343,7 +343,7 @@ def resample(new_xxx, xxx, flux, err=None,
     if do_sig:
         # Create new_sig
         new_sig = np.zeros_like(new_var)
-        gd = new_var > 0.
+        gd = (new_var > 0.) & ~bd_vel
         new_sig[gd] = np.sqrt(new_var[gd])
 
         # Deal with bad pixels (grow_bad_sig should be True): flag every new
@@ -352,10 +352,9 @@ def resample(new_xxx, xxx, flux, err=None,
 
         # Zero out edge pixels -- not to be trusted
         igd = np.where(gd)[0]
-        if len(igd) == 0:  # Should not get here!
-            raise ValueError("Not a single good pixel?!  Something went wrong...")
-        new_sig[igd[0]] = 0.
-        new_sig[igd[-1]] = 0.
+        if len(igd) > 0:   # Otherwise no new pixel has data; all are already 0
+            new_sig[igd[0]] = 0.
+            new_sig[igd[-1]] = 0.
     else:
         new_sig = None
 
