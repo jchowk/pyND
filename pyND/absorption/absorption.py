@@ -296,7 +296,7 @@ def logmean(log_data, log_err, verbose=True, return_straight=False):
 
 
     best = linear_data.mean()
-    best_err = np.sqrt((linear_err**2).sum())
+    best_err = np.sqrt((linear_err**2).sum()) / np.size(linear_data)
 
     if verbose:
         print("Weighted Mean:")
@@ -336,7 +336,7 @@ def correct_saturation(logN, err_logN, corr_max = 0.15, printresults=True):
     # Check that the column densities aren't reversed.
     # Assume they are if the difference in columns is negative.
     if diff < 0:
-        print, "The logN difference is negative! Did you put the strong line first? If so, there may be a problem, BUT ASSUMING THERE IS NONE...."
+        print("The logN difference is negative! Did you put the strong line first? If so, there may be a problem, BUT ASSUMING THERE IS NONE....")
 
         logN = logN[::-1]
         err_logN = err_logN[::-1]

@@ -5,9 +5,13 @@ modules, and correctness. Each item was found by reading the module, importing
 every subpackage, running `pyflakes`, and calling the suspect functions in the
 `main` environment (Python 3.13, NumPy 2, SciPy 1.16, astropy ≥ 6.1).
 
-**Overall:** every subpackage imports cleanly and the test suite passes, but
-tests cover only `gbt` and `ism.ccm_extinct`. Several functions crash when
-called, and one function gave silently wrong numbers until PR #3.
+**Updated 2026-12-21:** items marked "Fixed 2026-12-21" below, with regression
+tests.
+
+**Overall (at the 2026-12-08 review):** every subpackage imports cleanly and the
+test suite passes, but tests cover only `gbt` and `ism.ccm_extinct`. Several
+functions crash when called, and one function gave silently wrong numbers until
+PR #3.
 
 ---
 
@@ -28,9 +32,33 @@ called, and one function gave silently wrong numbers until PR #3.
   - **Prior FUV extinction corrections that used `ccm_extinct` should be
     revisited.**
 
+### Fixed 2026-12-21
+- **`spec.resample`** ([spec.py](pyND/spec/spec.py))
+  - **Flux was too low next to NaN/inf pixels:** for a flat spectrum of 1, one
+    NaN pixel gave 0.5 in two pixels, and five in a row gave 0.17 in six.
+    Single bad pixels are now linearly interpolated; new pixels overlapping a
+    longer gap are set to `fill_value` (NaN by default).
+  - **Error flags were misplaced:** flags for bad-error pixels shifted by one
+    pixel for each preceding NaN, and only one new pixel was flagged when
+    several overlapped the bad one.
+  - **Last pixel:** a new pixel straddling the red end of the data got a large
+    negative flux. It is now `fill_value`.
+  - **Previous results from `resample` on spectra with NaN pixels should be
+    revisited.**
+- **`GBTspec.columndensity`**
+  - Descending velocities gave N(HI) with the wrong sign.
+  - The mask was ignored. Single masked/NaN/inf pixels are now interpolated,
+    with a warning; two or more in a row within the range return NaN, with a
+    warning.
+  - The pixel at the upper velocity limit was left out; both limits are now
+    inclusive.
+- **`absorption.logmean`:** the error on the "straight mean" was too large by a
+  factor of N.
+- **`gal.smhm_behroozi`, `smhm_shan`, `smhm_rodriguez` (and `smhm`):** integer
+  stellar masses with a single redshift truncated the redshift to an integer
+  (e.g., z = 0.5 → 0).
+
 ### Still open
-- **`absorption.logmean`:** the error on the "straight mean" is
-  `sqrt(Σσ²)`. It should be divided by N.
 - **`gal.smhm` / `gal.smhm_rodriguez`:** the docstrings say they return
   log M200c, but Rodriguez-Puebla+ (2017) gives M_vir.
 - **`gal.virial_radius` comment:** "Bryan & Norman (2008)" should be 1998.
@@ -45,42 +73,46 @@ called, and one function gave silently wrong numbers until PR #3.
 | Function / module | Failure |
 |---|---|
 | `spec.congrid` (all methods) | Python 2 code: `[..] + range(..)`, `np.rank`, `range.append`. `neighbour` also fails on float indices. |
-| `ism.wham.get_spectrum`, `get_intensity` | `import ism` → `ModuleNotFoundError` (should be a relative import) |
-| `ism.wham.get_intensity` (also) | Indexes `[x, y]` on FITS data, which is `[y, x]`; no longitude wrapping |
-| `ism.wham` (both functions) | `silent != None` is always true, so it always prints |
 | `hst/cos.py` | `import imp` was removed in Python 3.12. The unused `over` term and the orbit-overhead arithmetic should also be checked. |
-| `hii.integrate_line_flux` | `scipy.integrate.simps` was removed (use `simpson`) |
 | `hii.fit_lines_sherpa` | `output_table` is never defined; integrated fluxes are computed and thrown away. The [OII]3729 branch indexes `output_table[j-1]` by line index rather than table row. |
 | `hii/hii_spec.py` | Half-written: `lilp` is undefined and the `@property` functions sit at module level, outside the class |
 | `gbt/chdoppler.py` | Partial IDL translation; about 30 undefined names (`baryvel`, `precess`, `_sys_dtor`, …) |
 | `gbt/veltovel.py` | Undefined `light_speed`, `RADIO`, `OPTICAL`; duplicates `GBTspec.change_veldef` |
 | `ism.kinedist` | Marked "DO NOT USE". `dist`, `index` and `coords` are undefined, and its `rotcurve=False` argument hides the `rotcurve()` function. |
-| `gal.smhm_shan` | Any z > 1 → `UnboundLocalError` |
 | `gal._virial.deltavir(cosmo=None)` | `cosmology.get_current()` no longer exists in astropy |
 | `absorption.sensitivity` | An unknown line crashes (`NoneType` not subscriptable) before the "no f-value" branch. `instrument='other'` uses `input()` strings as numbers. |
-| `absorption.correct_saturation` | `print, "..."` is IDL syntax, so the warning is never printed |
-| `gal.smhm_tinker` | A list input fails on `logMstar <= ...`; needs `np.asarray` |
 
-Lower-priority robustness issues:
-- `spec.resample`: when the flux has NaN or inf pixels, the bad-pixel
-  bookkeeping mixes filtered arrays (`var`) with unfiltered ones (`xxx`).
-- `GBTspec.columndensity`: assumes ascending velocity and leaves out the
-  upper-limit pixel.
+Fixed 2026-12-21:
+- `GBTspec.resample`: crashed on any spectrum with a NaN. It now shares
+  `spec.resample`'s code.
+- `import pyND.gbt`: failed on a clean install because `astroquery` wasn't a
+  declared dependency.
+- `pip install` failed on Linux: Poetry looked for a lowercase `pynd` folder. The
+  package folder is now named explicitly in `pyproject.toml`.
+- `GBTspec.from_ascii`: crashed with astroquery ≥ 0.4.8, which renamed SIMBAD's
+  `RA`/`DEC` columns to `ra`/`dec` (in degrees), and returns an empty table for
+  unknown objects.
+- `ism.wham.get_spectrum`, `get_intensity`: broken import, swapped map axes, no
+  longitude wrapping, and `silent` was ignored.
+- `hii.integrate_line_flux`: used the removed `scipy.integrate.simps`.
+- `gal.smhm_shan`: crashed at z > 1; now returns NaN there.
+- `gal.smhm_tinker`: crashed on list and scalar inputs.
+- `absorption.correct_saturation`: the reversed-lines warning was never printed.
 
 ---
 
 ## 3. Tests
 
-- Tests exist only for GBT VFRAME handling (`tests/test_gbt_vframe.py`) and the
-  CCM extinction curve (`tests/test_ism_extinction.py`, added in PR #3).
-- There is no coverage of `absorption`, `analysis`, `spec`, `gal`, `plotting`
-  or `hii`.
-- `pytest` isn't declared as a dev dependency, and there's no CI workflow.
+- Tests cover GBT VFRAME handling, the CCM extinction curve and, since
+  2026-12-21, the fixes listed above (`gbt`, `spec.resample`, `absorption`,
+  `gal.halos` input handling, `ism.wham`, `hii.integrate_line_flux`).
+- There is no coverage of `analysis` or `plotting`, and little of the rest of
+  `absorption`, `spec`, `gal` and `hii`.
+- There's no CI workflow.
 - Good next candidates:
   - The `coveringfactor` docstring examples
   - `air_to_vac` / `vac_to_air` round-trips
-  - `sum_components` and `logmean` against hand calculations
-  - `rebin` and `resample` flux conservation
+  - `rebin` flux conservation
   - `lsrvel` against astropy's LSR frame
   - `virial_radius` and `find_rvT` against their docstring values
   - `solarabundance` lookups
@@ -110,7 +142,6 @@ Lower-priority robustness issues:
   - `000EditableInstall` duplicates `Installation.md`.
   - `000ToDo` could become GitHub issues.
 - **`pyproject.toml`:**
-  - `[tool.poetry.dev-dependencies]` is deprecated.
   - `python = ">=3.9"` is too low: `numpy>=2` needs at least 3.10, and 3.9 is
     end-of-life.
   - `license = "GPL"` should be an SPDX identifier, for example
