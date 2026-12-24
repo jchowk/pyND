@@ -58,6 +58,17 @@ PR #3.
   stellar masses with a single redshift truncated the redshift to an integer
   (e.g., z = 0.5 → 0).
 
+### Fixed 2026-12-24
+- **`hst.cos.calc_orbits`:** orbit estimates were too low, by about 1 orbit in 7
+  for G130M at FUV = 19.5 (for 50-minute orbits). Overheads in minutes were also divided by 60, the
+  21-minute first-orbit overhead was never used, and the first reacquisition
+  was skipped. The default visibility is now 54 minutes.
+- **`hst.cos.exp_time_func`:** the 5th-order polynomial missed its own table by
+  up to 13% for FUV < 17. It now interpolates log(time), and returns NaN outside
+  the tabulated FUV = 15–20.
+- **`absorption.sensitivity(return_results=True)`:** the EW limit was rounded to
+  0.01 Å, so limits below 5 mÅ were returned as 0.
+
 ### Still open
 - **`gal.smhm` / `gal.smhm_rodriguez`:** the docstrings say they return
   log M200c, but Rodriguez-Puebla+ (2017) gives M_vir.
@@ -73,14 +84,11 @@ PR #3.
 | Function / module | Failure |
 |---|---|
 | `spec.congrid` (all methods) | Python 2 code: `[..] + range(..)`, `np.rank`, `range.append`. `neighbour` also fails on float indices. |
-| `hst/cos.py` | `import imp` was removed in Python 3.12. The unused `over` term and the orbit-overhead arithmetic should also be checked. |
 | `hii.fit_lines_sherpa` | `output_table` is never defined; integrated fluxes are computed and thrown away. The [OII]3729 branch indexes `output_table[j-1]` by line index rather than table row. |
 | `hii/hii_spec.py` | Half-written: `lilp` is undefined and the `@property` functions sit at module level, outside the class |
 | `gbt/chdoppler.py` | Partial IDL translation; about 30 undefined names (`baryvel`, `precess`, `_sys_dtor`, …) |
 | `gbt/veltovel.py` | Undefined `light_speed`, `RADIO`, `OPTICAL`; duplicates `GBTspec.change_veldef` |
 | `ism.kinedist` | Marked "DO NOT USE". `dist`, `index` and `coords` are undefined, and its `rotcurve=False` argument hides the `rotcurve()` function. |
-| `gal._virial.deltavir(cosmo=None)` | `cosmology.get_current()` no longer exists in astropy |
-| `absorption.sensitivity` | An unknown line crashes (`NoneType` not subscriptable) before the "no f-value" branch. `instrument='other'` uses `input()` strings as numbers. |
 
 Fixed 2026-12-21:
 - `GBTspec.resample`: crashed on any spectrum with a NaN. It now shares
@@ -99,6 +107,19 @@ Fixed 2026-12-21:
 - `gal.smhm_tinker`: crashed on list and scalar inputs.
 - `absorption.correct_saturation`: the reversed-lines warning was never printed.
 
+Fixed 2026-12-24:
+- `absorption.sensitivity`: crashed on unknown lines, on wavelengths that don't
+  match a line, and with `instrument='other'`, which now also accepts
+  `pixel_size` and `lsf_fwhm` instead of prompting.
+- `hst.cos`: used `imp`, which Python 3.12 removed. `hst/` now has an
+  `__init__.py`.
+- `gal._virial.deltavir()`: crashed without a cosmology. The module also used
+  astropy's deprecated `isiterable`.
+- `absorption.get_line`, `get_fvals`, `sensitivity`: failed on a clean install
+  because linetools needs `pkg_resources`, which setuptools 82 removed.
+  `pyproject.toml` now requires `setuptools<82`. This is a stopgap: the pin
+  should go once pyND no longer depends on linetools' use of `pkg_resources`.
+
 ---
 
 ## 3. Tests
@@ -108,7 +129,8 @@ Fixed 2026-12-21:
   `gal.halos` input handling, `ism.wham`, `hii.integrate_line_flux`).
 - There is no coverage of `analysis` or `plotting`, and little of the rest of
   `absorption`, `spec`, `gal` and `hii`.
-- There's no CI workflow.
+- The tests run on every pull request (`.github/workflows/tests.yml`, added
+  2026-12-24).
 - Good next candidates:
   - The `coveringfactor` docstring examples
   - `air_to_vac` / `vac_to_air` round-trips
@@ -135,7 +157,6 @@ Fixed 2026-12-21:
 - **Empty or missing `__init__.py`:**
   - `gal/__init__.py` contains only `#import .*`, so
     `from pyND.gal import smhm` fails.
-  - `hst/` has no `__init__.py`; it works only as a namespace package.
   - `absorption/sim/` is an empty stub.
 - **Root-level clutter:**
   - `FETCH_HEAD` is an empty file committed by accident.
@@ -148,7 +169,7 @@ Fixed 2026-12-21:
     `GPL-3.0-or-later`.
   - There are no optional-dependency groups for `sherpa` (used by `hii`).
 - **Leftover debug and interactive code:**
-  - `import pdb` in `hii/hii.py`, `hii/hii_spec.py`, `gal/_virial.py` and
+  - `import pdb` in `hii/hii.py`, `hii/hii_spec.py` and
     `ism/ism.py`.
   - Bare `except:` in `plotting/plotting.py` and `gbt/GBTspec.py`.
   - `input()` prompts inside library functions (`GBTspec.from_GBTIDL`,

@@ -4,13 +4,11 @@ cosmology.
 
 import astropy
 from astropy import cosmology
-from astropy.utils import isiterable
 import astropy.constants as c
 import astropy.units as u
 import numpy as np
 
 from collections import namedtuple
-import pdb
 
 km = 1e5
 kpc = u.kpc.to('cm')
@@ -27,7 +25,7 @@ def deltavir(redshift, cosmo=None):
     the Universe', Eke et al. 1996 MNRAS, 282, 263).
     """
     if cosmo is None:
-        cosmo = cosmology.get_current()
+        cosmo = cosmology.default_cosmology.get()
 
     if cosmo.Ok0 != 0:
         if cosmo.Ode0 == 0:
@@ -112,7 +110,7 @@ def find_rvT(M, z, r200=False, cosmo=None, mu=0.59):
            1427014.0148491 ])
     """
 
-    if isiterable(M):
+    if np.iterable(M):
         M = np.asarray(M)
 
     if cosmo is None:
@@ -131,7 +129,7 @@ def find_rvT(M, z, r200=False, cosmo=None, mu=0.59):
         rho_virial = deltavir(z, cosmo=cosmo) * crit_dens
 
     # deal with cases where we have two input arrays
-    if isiterable(M) and isiterable(rho_virial):
+    if np.iterable(M) and np.iterable(rho_virial):
         M_g = np.atleast_2d(M_g).T
         rho_virial = np.atleast_2d(rho_virial)
 
