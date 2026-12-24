@@ -11,7 +11,8 @@ def get_line(input_line, verbose=False, closest=True, line_list='ISM'):
     :param line_list(='ISM') - Which linetools line list to use [e.g., Strong, Gal, H2, etc.]
     :return: linetools line information.
     """
-    from linetools.lists.linelist import LineList
+    from ._linelist import _import_LineList
+    LineList = _import_LineList()
 
     # Load in the linetools line lists.
     line_list = LineList(line_list, verbose=verbose, closest=closest)
@@ -90,7 +91,8 @@ def sensitivity(input_line, snr, fwhm,
     """
     # import
     import numpy as np
-    from linetools.lists.linelist import LineList
+    from ._linelist import _import_LineList
+    LineList = _import_LineList()
 
     import astropy.units as u
     import astropy.constants as c
