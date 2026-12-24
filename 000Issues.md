@@ -101,9 +101,14 @@ PR #3.
 |---|---|
 | `hii.fit_lines_sherpa` | `output_table` is never defined; integrated fluxes are computed and thrown away. The [OII]3729 branch indexes `output_table[j-1]` by line index rather than table row. |
 | `hii/hii_spec.py` | Half-written: `lilp` is undefined and the `@property` functions sit at module level, outside the class |
-| `gbt/chdoppler.py` | Partial IDL translation; about 30 undefined names (`baryvel`, `precess`, `_sys_dtor`, …) |
-| `gbt/veltovel.py` | Undefined `light_speed`, `RADIO`, `OPTICAL`; duplicates `GBTspec.change_veldef` |
-| `ism.kinedist` | Marked "DO NOT USE". `dist`, `index` and `coords` are undefined, and its `rotcurve=False` argument hides the `rotcurve()` function. |
+
+Unfinished code moved to the `development` branch (2026-12-24):
+- `gbt/chdoppler.py`: partial IDL translation; about 30 undefined names
+  (`baryvel`, `precess`, `_sys_dtor`, …).
+- `gbt/veltovel.py`: undefined `light_speed`, `RADIO`, `OPTICAL`; duplicates
+  `GBTspec.change_veldef`.
+- `ism.kinedist`: marked "DO NOT USE". `dist`, `index` and `coords` are undefined,
+  and its `rotcurve=False` argument hides the `rotcurve()` function.
 
 Fixed 2026-12-21:
 - `GBTspec.resample`: crashed on any spectrum with a NaN. It now shares

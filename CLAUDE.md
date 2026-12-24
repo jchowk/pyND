@@ -35,7 +35,7 @@ Each subpackage lives under `pyND/` and exposes its public API via `__init__.py`
 | `ism/` | Extinction (CCM), helio→LSR velocity, MW rotation curve. `wham.py` fetches WHAM HII-region survey spectra. |
 | `hii/` | Emission line fitting (plain and Sherpa), pyMCZ export. |
 | `plotting/` | Axis helpers (`plotaxes`, `plotzero`), cosmic-time/lookback-time secondary axes, sky plots. |
-| `gbt/` | GBT survey and spectrum classes (`GBTsurvey`, `GBTspec`), Doppler/velocity utilities. |
+| `gbt/` | GBT survey and spectrum classes (`GBTsurvey`, `GBTspec`), including radio/optical velocity conversion. |
 | `hst/` | HST/COS data tools. |
 | `mods/` | LBT/MODS 1D spectrum I/O. |
 | `uves/` | VLT/UVES log creation and coaddition. |
