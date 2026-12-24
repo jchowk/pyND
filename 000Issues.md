@@ -99,7 +99,6 @@ PR #3.
 
 | Function / module | Failure |
 |---|---|
-| `spec.congrid` (all methods) | Python 2 code: `[..] + range(..)`, `np.rank`, `range.append`. `neighbour` also fails on float indices. |
 | `hii.fit_lines_sherpa` | `output_table` is never defined; integrated fluxes are computed and thrown away. The [OII]3729 branch indexes `output_table[j-1]` by line index rather than table row. |
 | `hii/hii_spec.py` | Half-written: `lilp` is undefined and the `@property` functions sit at module level, outside the class |
 | `gbt/chdoppler.py` | Partial IDL translation; about 30 undefined names (`baryvel`, `precess`, `_sys_dtor`, …) |
@@ -131,6 +130,9 @@ Fixed 2026-12-24:
   `__init__.py`.
 - `gal._virial.deltavir()`: crashed without a cosmology. The module also used
   astropy's deprecated `isiterable`.
+- `spec.congrid`: every method crashed (Python 2 code). Enlarging an array also
+  asked for points beyond its edges, which `linear` and `nearest` can't
+  interpolate and `spline` filled with zeros; those now take the edge values.
 - `absorption.get_line`, `get_fvals`, `sensitivity`: failed on a clean install
   because linetools needs `pkg_resources`, which setuptools 82 removed.
   pyND now supplies the one missing function while linetools loads
