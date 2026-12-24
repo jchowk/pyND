@@ -117,8 +117,9 @@ Fixed 2026-12-24:
   astropy's deprecated `isiterable`.
 - `absorption.get_line`, `get_fvals`, `sensitivity`: failed on a clean install
   because linetools needs `pkg_resources`, which setuptools 82 removed.
-  `pyproject.toml` now requires `setuptools<82`. This is a stopgap: the pin
-  should go once pyND no longer depends on linetools' use of `pkg_resources`.
+  pyND now supplies the one missing function while linetools loads
+  (`absorption/_linelist.py`). Remove this once linetools stops using
+  `pkg_resources`; a test will flag when that happens.
 
 ---
 
