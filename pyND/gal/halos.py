@@ -8,7 +8,8 @@ def smhm(logMstar, redshift):
       redshift = redshift of galaxies (can be list/array)
 
     --- Returns ---
-          logM200c = M200 mass compared with critical density (numpy array)
+          logMvir = virial mass (numpy array). NOTE: This is not M200c, so it
+                    shouldn't be used directly in calc_r200().
     """
 
     logMhalo = smhm_rodriguez(logMstar, redshift)
@@ -280,7 +281,8 @@ def smhm_rodriguez(logMstar, redshift):
           redshift = redshift of galaxies (can be list/array)
 
         --- Returns ---
-          logM200c = M200 mass compared with critical density (numpy array)
+          logMvir = virial mass (numpy array). NOTE: This is not M200c, so it
+                    shouldn't be used directly in calc_r200().
 
         """
 
@@ -297,7 +299,7 @@ def smhm_rodriguez(logMstar, redshift):
 
             idx=(np.abs(redshift-RP17_redshifts)).argmin()
 
-            # Calculate the M200
+            # Calculate the Mvir
             logMstarM0 = logMstar - logM0[idx]
             logMvir = (logM1[idx] + beta[idx] * logMstarM0 +
                        10 ** (delta[idx] * logMstarM0) / (1 + 10 ** (-gamma[idx] * logMstarM0)) - 0.5)
@@ -366,7 +368,7 @@ def virial_radius(logMhalo, redshift, delta=200., rhocrit=True,
     else:
         from astropy.cosmology import Planck15 as cosmo
 
-    # Use the Bryan & Norman (2008) definition of Rvir? Default: False
+    # Use the Bryan & Norman (1998) definition of Rvir? Default: False
     #
     # This overrides user-set flags for delta and rhocrit.
     if BryanNorman:
