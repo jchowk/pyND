@@ -16,8 +16,19 @@ def test_known_lines(vacuum, air):
 
 
 def test_round_trip():
-    wave = np.linspace(2000., 25000., 500)
+    wave = np.linspace(2001., 25000., 500)
     np.testing.assert_allclose(air_to_vac(vac_to_air(wave)), wave, rtol=1e-7)
+
+
+@pytest.mark.parametrize('convert', [vac_to_air, air_to_vac])
+def test_unchanged_below_2000(convert):
+    wave = np.array([912., 1215.67, 1320.3, 1550., 1999.9])
+    np.testing.assert_array_equal(convert(wave), wave)
+    assert convert(1550.) == 1550.
+    # Both regimes in one spectrum
+    mixed = convert(np.array([1550., 5000.]))
+    assert mixed[0] == 1550.
+    assert mixed[1] == convert(5000.) != 5000.
 
 
 def test_rebin():

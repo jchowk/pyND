@@ -76,18 +76,20 @@ PR #3.
   data (e.g., for values near 0.01 or 1e14 it stopped at the initial guess), and
   was poor for p84-p50 < p50-p16. It now also warns if the percentiles can't be
   matched.
+- **`spec.vac_to_air`, `air_to_vac`:** were applied at any wavelength, shifting
+  1550 Å by 0.6 Å and diverging near 1320 Å. Wavelengths below 2000 Å are now
+  returned unchanged, following the usual convention.
 - **`gal.smhm`, `smhm_rodriguez`:** the docstrings said M200c; the relation gives
   M_vir. The values are unchanged.
+
+### Kept as is
+- **`ism.lsrvel`:** the solar motion is toward (l, b) = (56, 22). astropy's LSRK
+  frame uses 18h, +30° (B1900), or (56.2, 22.8), so the two differ by up to
+  0.27 km/s.
 
 ### Still open
 - **`gal.smhm_behroozi`:** check whether Behroozi+ (2010) gives M_vir rather than
   the M200c stated in the docstring.
-- **`spec.vac_to_air`, `air_to_vac`:** applied at any wavelength, though the
-  convention is to leave λ < 2000 Å in vacuum. The formula also diverges near
-  1320 Å, where it's off by tens of Å.
-- **`ism.lsrvel`:** the solar motion is toward (l, b) = (56, 22). astropy's LSRK
-  frame uses 18h, +30° (B1900), or (56.2, 22.8), so the two differ by up to
-  0.27 km/s.
 - **`ism.ccm_filters`:** includes Hβ and Hα rows that aren't in CCM89
   Table 3. Their provenance should be documented.
 
