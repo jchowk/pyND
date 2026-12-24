@@ -60,16 +60,16 @@ PR #3.
 
 ### Fixed 2026-12-24
 - **`hst.cos.calc_orbits`:** orbit estimates were too low, by about 1 orbit in 7
-  for G130M at FUV = 19.5. Overheads in minutes were also divided by 60, the
+  for G130M at FUV = 19.5 (for 50-minute orbits). Overheads in minutes were also divided by 60, the
   21-minute first-orbit overhead was never used, and the first reacquisition
-  was skipped.
+  was skipped. The default visibility is now 54 minutes.
+- **`hst.cos.exp_time_func`:** the 5th-order polynomial missed its own table by
+  up to 13% for FUV < 17. It now interpolates log(time), and returns NaN outside
+  the tabulated FUV = 15–20.
 - **`absorption.sensitivity(return_results=True)`:** the EW limit was rounded to
   0.01 Å, so limits below 5 mÅ were returned as 0.
 
 ### Still open
-- **`hst.cos.exp_time_func`:** the 5th-order polynomial misses its own table by
-  up to 13% for FUV < 17 (under 2% for FUV ≥ 17), and goes negative
-  when extrapolated to FUV = 14. Interpolating log(time) would follow the table.
 - **`gal.smhm` / `gal.smhm_rodriguez`:** the docstrings say they return
   log M200c, but Rodriguez-Puebla+ (2017) gives M_vir.
 - **`gal.virial_radius` comment:** "Bryan & Norman (2008)" should be 1998.
@@ -117,7 +117,8 @@ Fixed 2026-12-24:
   astropy's deprecated `isiterable`.
 - `absorption.get_line`, `get_fvals`, `sensitivity`: failed on a clean install
   because linetools needs `pkg_resources`, which setuptools 82 removed.
-  `pyproject.toml` now requires `setuptools<82`.
+  `pyproject.toml` now requires `setuptools<82`. This is a stopgap: the pin
+  should go once pyND no longer depends on linetools' use of `pkg_resources`.
 
 ---
 
@@ -128,7 +129,8 @@ Fixed 2026-12-24:
   `gal.halos` input handling, `ism.wham`, `hii.integrate_line_flux`).
 - There is no coverage of `analysis` or `plotting`, and little of the rest of
   `absorption`, `spec`, `gal` and `hii`.
-- There's no CI workflow.
+- The tests run on every pull request (`.github/workflows/tests.yml`, added
+  2026-12-24).
 - Good next candidates:
   - The `coveringfactor` docstring examples
   - `air_to_vac` / `vac_to_air` round-trips
