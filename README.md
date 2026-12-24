@@ -60,7 +60,6 @@ A rough outline of the basic structure of the module. This may be incomplete as 
   * `ccm_extinct()` – Return extinction at specified wavelength(s).
   * `lsrvel()` – Heliocentric to LSR conversion for input coordinates.
   * `rotcurve()` – Calculate MW rotation curve for input coordinates.
-  * `kinedist()` – Calculate MW kinematic distance for input coords, vel. **[Not complete]**
 
 
 * **pyND.ism.wham** – Access WHAM data
