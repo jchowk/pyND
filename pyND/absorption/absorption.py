@@ -70,18 +70,23 @@ def get_fvals(input_line, log_lambdaf=False, wavelength=False,line_list='ISM'):
 def sensitivity(input_line, snr, fwhm, 
                 bvalue=False, 
                 instrument='COS',
-                return_results=False):
+                return_results=False,
+                pixel_size=None, lsf_fwhm=None):
     """Calculate EW, column densities limits achievable for assumed observational parameters/results.
     	Following Wakker et al. (1996, ApJ, 473, 834), which is based on (Kaper et al. 1966, Bull.
     	Astron. Inst. Netherlands, 18, 465).
 
-    :param input_line: linetools-style line ID [e.g., 'CIV 1548']
+    :param input_line: linetools-style line ID [e.g., 'CIV 1548'], or a wavelength in Angstroms.
+                       A wavelength that doesn't match a line gives only an EW limit (f, N are NaN).
     :param snr: SNR at line center.
     :param fwhm: FWHM in km/s
     :param bvalue: Input is b-value rather than FWHM: True / False [Default: False]
     :param instrument: cos,fuse,e140h,e140m,e230h,e230m,hires,mike,uves,uves03,mods03,mods06,mods,other
-    :param return_results: If True, return a dict of results.     [Default: False]
-    :return: wavelength, SNR, FWHM
+    :param return_results: If True, return the results.     [Default: False]
+    :param pixel_size: Pixel spacing in km/s; used only for instrument='other' (prompts if not given).
+    :param lsf_fwhm: Line spread function FWHM in km/s; used only for instrument='other' (prompts if not given).
+    :return: input_line, wavelength, f-value, 3-sigma EW limit, 3-sigma column density limit
+             (None if the line name isn't recognized).
     """
     # import
     import numpy as np
@@ -104,16 +109,20 @@ def sensitivity(input_line, snr, fwhm,
 
     # Check that we've actually got a line:
     if not user_line:
-        ## BAIL!!
         print('No line information.')
+        if isinstance(input_line, str):
+            ## BAIL!! Without a wavelength there's nothing to calculate.
+            return None
         bad = True
+        fval = np.nan
+        wave_out = u.Quantity(input_line, u.angstrom).value
     else:
         bad=False
+        # Determine f-value for transition:
+        fval = user_line['f']
+        # Determine wavelength for transition:
+        wave_out = user_line['wrest'].value
 
-    # Determine f-value for transition:
-    fval = user_line['f']
-    # Determine wavelength for transition:
-    wave_out = user_line['wrest'].value
     # Log lambda*f
     lf = np.log10(wave_out*fval)
 
@@ -172,8 +181,12 @@ def sensitivity(input_line, snr, fwhm,
             lsfwidth = lightspeed / 30000.
     elif _expr == 'other':
         ##    'other' :  begin
-        delta = input('Enter instrument pixel spacing [km/s]: ')
-        lsfwidth = input('Enter instrumental line spread function [fwhm, in km/s]: ')
+        if pixel_size is None:
+            pixel_size = input('Enter instrument pixel spacing [km/s]: ')
+        if lsf_fwhm is None:
+            lsf_fwhm = input('Enter instrumental line spread function [fwhm, in km/s]: ')
+        delta = float(pixel_size)
+        lsfwidth = float(lsf_fwhm)
         ##
     else:
         print('Assuming COS G130M/G160M')
@@ -208,7 +221,7 @@ def sensitivity(input_line, snr, fwhm,
 
     def _ret():
         _rv = [input_line, wave_out * u.angstrom,
-               np.round(fval, 3), np.round(eqwidth * 3.e-3, 2) * u.angstrom, ColDens / u.cm ** 2]
+               np.round(fval, 3), np.round(eqwidth * 3.e-3, 5) * u.angstrom, ColDens / u.cm ** 2]
         return tuple(_rv)
 
     if return_results:
