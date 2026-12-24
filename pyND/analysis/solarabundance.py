@@ -38,7 +38,7 @@ def solarabundance(input, error=False, best=True, photo=False, meteor=False):
     index = np.zeros(np.size(input),dtype=int)
 
     # Inputs can be either string of element name or nuclear charge:
-    if type(input[0]) == str:
+    if isinstance(input[0], str):
         for j in np.arange(np.size(input)):
             temp = np.where(np.char.lower(np.char.strip(a['ELEMENT'])) == input[j].strip().lower())
             if np.size(temp) == 0:

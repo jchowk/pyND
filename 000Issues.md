@@ -69,11 +69,25 @@ PR #3.
 - **`absorption.sensitivity(return_results=True)`:** the EW limit was rounded to
   0.01 Å, so limits below 5 mÅ were returned as 0.
 
+### Fixed 2026-12-24 (second round)
+- **`analysis.solarabundance`:** returned −30 for every element if given a NumPy
+  array of strings (or a table column) instead of a list.
+- **`analysis.asymmetric_err_distribution`:** the fit depended on the units of the
+  data (e.g., for values near 0.01 or 1e14 it stopped at the initial guess), and
+  was poor for p84-p50 < p50-p16. It now also warns if the percentiles can't be
+  matched.
+- **`gal.smhm`, `smhm_rodriguez`:** the docstrings said M200c; the relation gives
+  M_vir. The values are unchanged.
+
 ### Still open
-- **`gal.smhm` / `gal.smhm_rodriguez`:** the docstrings say they return
-  log M200c, but Rodriguez-Puebla+ (2017) gives M_vir.
-- **`gal.virial_radius` comment:** "Bryan & Norman (2008)" should be 1998.
-- **`analysis.coveringfactor` docstring:** "at 60% confidence" should say 68%.
+- **`gal.smhm_behroozi`:** check whether Behroozi+ (2010) gives M_vir rather than
+  the M200c stated in the docstring.
+- **`spec.vac_to_air`, `air_to_vac`:** applied at any wavelength, though the
+  convention is to leave λ < 2000 Å in vacuum. The formula also diverges near
+  1320 Å, where it's off by tens of Å.
+- **`ism.lsrvel`:** the solar motion is toward (l, b) = (56, 22). astropy's LSRK
+  frame uses 18h, +30° (B1900), or (56.2, 22.8), so the two differ by up to
+  0.27 km/s.
 - **`ism.ccm_filters`:** includes Hβ and Hα rows that aren't in CCM89
   Table 3. Their provenance should be documented.
 
@@ -128,17 +142,12 @@ Fixed 2026-12-24:
 - Tests cover GBT VFRAME handling, the CCM extinction curve and, since
   2026-12-21, the fixes listed above (`gbt`, `spec.resample`, `absorption`,
   `gal.halos` input handling, `ism.wham`, `hii.integrate_line_flux`).
-- There is no coverage of `analysis` or `plotting`, and little of the rest of
-  `absorption`, `spec`, `gal` and `hii`.
+- Since the second round on 2026-12-24 they also cover `analysis`, `lsrvel`,
+  the air/vacuum conversions, `rebin` and `virial_radius`.
+- There is no coverage of `plotting`, and little of `hii`.
 - The tests run on every pull request (`.github/workflows/tests.yml`, added
   2026-12-24).
-- Good next candidates:
-  - The `coveringfactor` docstring examples
-  - `air_to_vac` / `vac_to_air` round-trips
-  - `rebin` flux conservation
-  - `lsrvel` against astropy's LSR frame
-  - `virial_radius` and `find_rvT` against their docstring values
-  - `solarabundance` lookups
+- Good next candidate: `ism.rotcurve` against Clemens (1985).
 
 ---
 
